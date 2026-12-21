@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Météo Locale" />
   <meta name="theme-color" content="#0d0e12" />
-  <title>Météo Locale — Antibes</title>
+  <title>Météo Locale</title>
   <style>
     :root {
       --bg: #0d0e12;
@@ -822,21 +823,32 @@
         const sub = document.getElementById("detailMoonSub");
         if (!el || !sub) return;
         const now = new Date();
-        const lp = 2551443;
-        const ref = new Date(1970, 0, 7, 20, 35, 0);
-        const phase = ((now.getTime() - ref.getTime()) / 1000) % lp;
-        const age = Math.floor(phase / 86400);
-        const illum = Math.round(((1 - Math.cos((phase / lp) * 2 * Math.PI)) / 2) * 100);
+        const lpMs = 29.53058867 * 86400 * 1000;
+        const refMs = new Date(1970, 0, 7, 20, 35, 0).getTime();
+        const phaseMs = ((now.getTime() - refMs) % lpMs + lpMs) % lpMs;
+        const age = phaseMs / (86400 * 1000);
+        const illum = Math.round(((1 - Math.cos((phaseMs / lpMs) * 2 * Math.PI)) / 2) * 100);
+
         let name = "Nouvelle lune";
-        if (age >= 2 && age < 6) name = "Premier croissant";
-        else if (age >= 6 && age < 9) name = "Premier quartier";
-        else if (age >= 9 && age < 14) name = "Gibbeuse croissante";
-        else if (age >= 14 && age < 17) name = "Pleine lune";
-        else if (age >= 17 && age < 22) name = "Gibbeuse décroissante";
-        else if (age >= 22 && age < 25) name = "Dernier quartier";
-        else if (age >= 25 && age < 29) name = "Dernier croissant";
+        if (age >= 1.5 && age < 6.4) name = "Premier croissant";
+        else if (age >= 6.4 && age < 8.4) name = "Premier quartier";
+        else if (age >= 8.4 && age < 13.8) name = "Presque pleine (croissante)";
+        else if (age >= 13.8 && age < 15.8) name = "Pleine lune";
+        else if (age >= 15.8 && age < 21.1) name = "Presque pleine (décroissante)";
+        else if (age >= 21.1 && age < 23.1) name = "Dernier quartier";
+        else if (age >= 23.1 && age < 28.0) name = "Dernier croissant";
+
+        // Next full moon date
+        const halfCycleMs = lpMs / 2;
+        let msToFull = halfCycleMs - phaseMs;
+        if (msToFull < -86400 * 1000 / 2) msToFull += lpMs;
+        const nextFull = new Date(now.getTime() + Math.max(0, msToFull));
+        const fullDateStr = nextFull.toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
+
         el.textContent = name;
-        sub.textContent = `Illumination : ${illum}%`;
+        sub.textContent = age >= 13.8 && age < 15.8
+          ? `Illumination : ${illum}% · Pleine lune en cours`
+          : `Illumination : ${illum}% · Prochaine pleine lune : ${fullDateStr}`;
       } catch {}
     }
 
@@ -930,19 +942,20 @@
           return;
         }
 
-        // Sky evolution
+        // Sky evolution (coherent with sun icons during daytime)
         const isCloudy = code => [3, 45, 48, 51, 53, 55, 61, 63, 65, 80, 81, 82].includes(code);
         const mid = Math.max(1, Math.floor(todayIndices.length / 2));
         const firstPart = todayIndices.slice(0, mid);
         const secondPart = todayIndices.slice(mid);
         const cloudyFirst = firstPart.filter(i => isCloudy(h.weather_code[i])).length / firstPart.length >= 0.5;
         const cloudySecond = secondPart.length ? secondPart.filter(i => isCloudy(h.weather_code[i])).length / secondPart.length >= 0.5 : cloudyFirst;
+        const clearLabel = curHour < 18 ? "Ensoleillé" : "Ciel dégagé";
 
         let skyText = `Ciel variable ${periodLabel}.`;
-        if (!cloudyFirst && !cloudySecond) skyText = `Ciel dégagé ${periodLabel}.`;
+        if (!cloudyFirst && !cloudySecond) skyText = `${clearLabel} ${periodLabel}.`;
         else if (cloudyFirst && cloudySecond) skyText = `Ciel nuageux ${periodLabel}.`;
         else if (cloudyFirst && !cloudySecond) skyText = `Ciel nuageux en début de période, puis dégagé ${periodLabel}.`;
-        else skyText = `Ciel dégagé en début de période, puis nuageux ${periodLabel}.`;
+        else skyText = `${clearLabel} en début de période, puis nuageux ${periodLabel}.`;
 
         // Temperatures: full day min/max in morning, remaining hours min/max from noon onwards
         let tempText = "";
@@ -1317,4 +1330,3 @@
   </script>
 </body>
 </html>
-
